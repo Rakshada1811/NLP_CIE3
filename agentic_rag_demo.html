@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agentic RAG demo</title>
+<style>
+:root{--bg:#fff;--fg:#1f2937;--muted:#6b7280;--line:#d1d5db;--panel:#f3f4f6;--accent:#1e3a5f;--accent-fg:#fff;--bad:#7f1d1d;--ok:#166534;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111827;--fg:#e5e7eb;--muted:#9ca3af;--line:#374151;--panel:#1f2937;--accent:#9db7da;--accent-fg:#111827;--bad:#f3a6a6;--ok:#86efac;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111827;--fg:#e5e7eb;--muted:#9ca3af;--line:#374151;--panel:#1f2937;--accent:#9db7da;--accent-fg:#111827;--bad:#f3a6a6;--ok:#86efac;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 Calibri,"Segoe UI",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 40px}
+h1{font:700 26px/1.2 Cambria,Georgia,serif;color:var(--accent);margin:0 0 4px}
+h2{font-size:17px;margin:0 0 8px;color:var(--accent)}
+p.sub{margin:0 0 16px;color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+input[type=text]{flex:1 1 320px;padding:10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--fg);font:inherit}
+button{padding:9px 14px;border:1px solid var(--accent);border-radius:4px;background:var(--bg);color:var(--accent);font:inherit;cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-fg)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select{padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--fg);font:inherit}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+.col{border:1px solid var(--line);border-radius:4px;padding:14px;background:var(--bg)}
+.col.agent{border-color:var(--accent);border-width:2px}
+.step{padding:6px 0;border-top:1px solid var(--line);font-size:15px}
+.step:first-of-type{border-top:0}
+.tag{display:inline-block;min-width:74px;font-weight:700;color:var(--accent)}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+.answer{background:var(--panel);border-radius:4px;padding:10px;margin-top:10px;font-size:15px}
+.answer div{margin:4px 0}
+.badge{font-weight:700}
+.meta{color:var(--muted);font-size:14px;margin-top:8px}
+details{margin-top:20px}
+summary{cursor:pointer;color:var(--accent);font-weight:700}
+.kb{font-size:14px;margin:8px 0}
+.note{margin-top:20px;padding:10px;background:var(--panel);border-radius:4px;font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>Standard RAG vs agentic RAG</h1>
+<p class="sub">Ask a question that has more than one part and compare how each system retrieves evidence.</p>
+
+<div class="row">
+  <input id="q" type="text" aria-label="Question" value="Explain the Viterbi algorithm and compare transition-based and graph-based parsers.">
+  <button id="run" class="primary">Run both</button>
+</div>
+<div class="row" id="presets" aria-label="Example questions"></div>
+<div class="row">
+  <label for="k">Standard RAG retrieves top-k passages once:</label>
+  <select id="k"><option>1</option><option selected>2</option><option>3</option></select>
+</div>
+
+<div class="grid">
+  <section class="col" aria-live="polite"><h2>Standard RAG</h2><div id="std"></div></section>
+  <section class="col agent" aria-live="polite"><h2>Agentic RAG</h2><div id="agt"></div></section>
+</div>
+
+<details>
+  <summary>Knowledge base (12 passages)</summary>
+  <div id="kb"></div>
+</details>
+
+<p class="note">This demo shows the control flow only. Retrieval is TF-IDF over 12 short NLP notes, and the planner, verifier and rewrite step are simple rules. No language model is called. In a real system an LLM would plan, verify and write the answer.</p>
+</main>
+
+<script>
+const KB = [
+ ["Hidden Markov model","A hidden Markov model (HMM) tags words with parts of speech. The hidden states are the POS tags and the observations are the words. Transition probabilities give the chance of one tag following another, and emission probabilities give the chance that a tag produces a word."],
+ ["Viterbi algorithm","The Viterbi algorithm finds the most probable tag sequence for a sentence using dynamic programming. It keeps the best score for each tag at each word and follows backpointers to recover the best sequence in O(N T^2) time."],
+ ["Transition-based parsing","Transition-based dependency parsers build the tree step by step using a stack, a buffer and actions such as shift, left-arc and right-arc. Decisions are local (greedy or beam search), so parsing is fast, roughly linear time, but an early mistake can spread to later steps."],
+ ["Graph-based parsing","Graph-based dependency parsers score every possible head-dependent arc and search for the highest-scoring tree, for example with a maximum spanning tree algorithm. Decoding is global and avoids error propagation, but it is slower overall."],
+ ["Dependency parsing","Dependency parsing finds the grammatical relations between words in a sentence by linking each word to its head word, which produces a tree."],
+ ["Embeddings","An embedding is a list of numbers that captures the meaning of a word or passage. Texts with similar meaning get similar numbers, so they can be found by measuring how close the numbers are."],
+ ["Retrieval-augmented generation","Retrieval-augmented generation (RAG) fetches relevant passages from a knowledge base and gives them to a language model, which writes its answer from them. Because the answer is grounded in retrieved text, RAG reduces hallucination. Standard RAG retrieves once before answering."],
+ ["Hallucination","Hallucination means a language model states facts that are wrong or unsupported. It happens because the model relies on patterns in its training data and cannot look up current or private information."],
+ ["Self-attention and transformers","The transformer uses self-attention, which lets every token weigh every other token in the sequence when building its representation. This replaced recurrent networks in most language models and allows training in parallel."],
+ ["BERT","BERT is a transformer encoder pre-trained with masked language modelling. It reads text in both directions and is fine-tuned for tasks such as tagging and question answering."],
+ ["LoRA","LoRA is a parameter-efficient fine-tuning method. It freezes the original model weights and trains small low-rank matrices added to them, which saves memory and time."],
+ ["Part-of-speech tagging","Part-of-speech tagging assigns a tag such as noun, verb or adverb to each word in a sentence. Hidden Markov models and neural taggers are common approaches."]
+];
+const PRESETS = [
+ "Explain the Viterbi algorithm and compare transition-based and graph-based parsers.",
+ "What is hallucination and how does RAG reduce it?",
+ "What is LoRA and how does BERT work?",
+ "What is the capital of France?"
+];
+const STOP = new Set("a an the and or of to in on for with by is are was were be do does did how what why which who explain compare describe define difference differences between differ vs versus it its this that from as at can use used using based work works find finds give gives each other when so than into such more most".split(" "));
+const SYN = {pos:"part-of-speech tagging",hmm:"hidden markov model",bert:"masked language modelling transformer",lora:"fine-tuning low-rank",rag:"retrieval-augmented generation",llm:"language model",attention:"self-attention transformer",tagging:"part-of-speech"};
+const MAX_ROUNDS = 3, THRESH = 0.5;
+
+const stem = w => w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w;
+const toks = s => (s.toLowerCase().match(/[a-z0-9]+/g) || []).map(stem).filter(w => !STOP.has(w));
+const docs = KB.map((d, i) => ({id: "P" + (i + 1), title: d[0], text: d[1], t: toks(d[0] + " " + d[1])}));
+const df = {}; docs.forEach(d => new Set(d.t).forEach(w => df[w] = (df[w] || 0) + 1));
+const idf = w => Math.log((docs.length + 1) / ((df[w] || 0) + 1)) + 1;
+function vec(t){const v = {}; t.forEach(w => v[w] = (v[w] || 0) + 1); for (const w in v) v[w] *= idf(w); return v;}
+const norm = v => Math.sqrt(Object.values(v).reduce((a, b) => a + b * b, 0)) || 1;
+docs.forEach(d => { d.v = vec(d.t); d.n = norm(d.v); });
+function search(query, k){
+  const qt = toks(query), qv = vec(qt), qn = norm(qv);
+  return docs.map(d => {let dot = 0; for (const w in qv) if (d.v[w]) dot += qv[w] * d.v[w];
+    return {d, score: dot / (qn * d.n)};}).sort((a, b) => b.score - a.score).slice(0, k);
+}
+function coverage(item, passages){ // a passage covers an item if it has the item's rarest term and at least half of its terms
+  const it = [...new Set(toks(item))]; if (!it.length) return 0;
+  const rare = it.reduce((a, b) => idf(b) > idf(a) ? b : a);
+  return Math.max(0, ...passages.filter(p => p.d.t.includes(rare)).map(p => it.filter(w => p.d.t.includes(w)).length / it.length));
+}
+function plan(q){
+  const clauses = q.replace(/[?.!]+$/,"").split(/\s*;\s*|,\s*and\s+|\s+and\s+(?=(?:also\s+)?(?:explain|compare|describe|define|what|how|why)\b)/i);
+  const items = [];
+  clauses.forEach(c => {
+    const compare = /^(compare|how do|how does)\b.*\b(differ|vs\.?|versus|and)\b|difference/i.test(c) && /\b(compare|differ|difference|vs\.?|versus)\b/i.test(c);
+    let core = c.replace(/^\s*(explain|compare|describe|define|what is|what are|how does|how do|how is|why)\s+/i,"").replace(/^(the\s+)?differences?\s+between\s+/i,"").replace(/\s+differ$/i,"").trim();
+    if (compare) core.split(/\s+and\s+|\s+vs\.?\s+|\s+versus\s+/i).forEach(x => x.trim() && items.push(x.trim()));
+    else if (core) items.push(core);
+  });
+  return items.length ? items : [q];
+}
+function el(tag, cls, text){const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e;}
+function line(parent, tag, cls, text){const s = el("div", "step"); s.append(el("span", "tag", tag), el("span", cls, text)); parent.append(s);}
+const f2 = n => n.toFixed(2);
+
+function runStandard(q, k, items, out){
+  out.replaceChildren(); const t0 = performance.now();
+  const res = search(q, k);
+  line(out, "Retrieve", "", "one search with the whole question, top " + k);
+  res.forEach(r => line(out, r.d.id, "", r.d.title + " (score " + f2(r.score) + ")"));
+  const ans = el("div", "answer");
+  res.forEach(r => ans.append(el("div", "", r.d.text + " [" + r.d.id + "]")));
+  out.append(ans);
+  const cov = items.filter(it => coverage(it, res) >= THRESH).length;
+  const m = el("div", "meta"); const b = el("span", "badge " + (cov === items.length ? "ok" : "bad"), "Covered " + cov + " of " + items.length + " parts");
+  m.append(b, document.createTextNode(" | 1 retrieval | " + f2(performance.now() - t0) + " ms"));
+  out.append(m);
+}
+function runAgent(q, items, out){
+  out.replaceChildren(); const t0 = performance.now(); let calls = 0;
+  line(out, "Plan", "", items.length + " sub-question" + (items.length > 1 ? "s" : "") + ": " + items.map(i => "\u201c" + i + "\u201d").join(", "));
+  const final = [];
+  items.forEach(item => {
+    let query = item, best = null, ok = false;
+    for (let round = 1; round <= MAX_ROUNDS && !ok; round++) {
+      const res = search(query, 1); calls++; best = res[0];
+      line(out, "Retrieve", "", "\u201c" + query + "\u201d \u2192 " + best.d.id + " (score " + f2(best.score) + ")");
+      const cv = coverage(item, res); ok = best.score > 0 && cv >= THRESH;
+      line(out, "Verify", ok ? "ok" : "bad", ok ? "evidence covers the sub-question" : "evidence is weak (" + Math.round(cv * 100) + "% of terms)");
+      if (!ok && round < MAX_ROUNDS) {
+        const extra = toks(query).map(w => SYN[w]).filter(Boolean).join(" ");
+        if (extra) { query = query + " " + extra; line(out, "Rewrite", "", "added related terms: " + extra); }
+        else { line(out, "Rewrite", "", "no better wording found, stopping"); break; }
+      }
+    }
+    final.push({item, best, ok});
+  });
+  const ans = el("div", "answer");
+  final.forEach(f => ans.append(el("div", f.ok ? "" : "bad", f.ok ? f.item + ": " + f.best.d.text + " [" + f.best.d.id + "]" : f.item + ": no supporting passage found, so I will not answer this part.")));
+  out.append(ans);
+  const cov = final.filter(f => f.ok).length;
+  const m = el("div", "meta"); const b = el("span", "badge " + (cov === items.length ? "ok" : "bad"), "Covered " + cov + " of " + items.length + " parts");
+  m.append(b, document.createTextNode(" | " + calls + " retrieval" + (calls > 1 ? "s" : "") + " | " + f2(performance.now() - t0) + " ms"));
+  out.append(m);
+}
+function runBoth(){
+  const q = document.getElementById("q").value.trim(); if (!q) return;
+  const items = plan(q);
+  runStandard(q, +document.getElementById("k").value, items, document.getElementById("std"));
+  runAgent(q, items, document.getElementById("agt"));
+}
+document.getElementById("run").addEventListener("click", runBoth);
+document.getElementById("q").addEventListener("keydown", e => { if (e.key === "Enter") runBoth(); });
+document.getElementById("k").addEventListener("change", runBoth);
+PRESETS.forEach((p, i) => {const b = el("button", "", "Example " + (i + 1)); b.title = p;
+  b.addEventListener("click", () => {document.getElementById("q").value = p; runBoth();});
+  document.getElementById("presets").append(b);});
+KB.forEach((d, i) => {const p = el("div", "kb"); p.append(el("strong", "", "P" + (i + 1) + " " + d[0] + ": "), document.createTextNode(d[1])); document.getElementById("kb").append(p);});
+runBoth();
+</script>
+</body>
+</html>

@@ -1,0 +1,129 @@
+STANDARD RAG AND AGENTIC RAG DEMO
+RAGFlow | NLP CIE Presentation
+
+============================================================
+1. STANDARD RAG DEMO SETUP
+============================================================
+
+Use the existing knowledge base:
+NLP_CIE_RAG_Comparison
+
+It already contains five parsed PDFs. Do not upload them again.
+
+In RAGFlow:
+1. Open the Chat section.
+2. Create a new Chat Assistant.
+3. Name it: Standard_RAG_Demo
+4. Select the same Gemini model used by your Agentic RAG app.
+5. Select the dataset: NLP_CIE_RAG_Comparison
+6. Enable citations / show citations.
+7. Select Naive mode (standard retrieval).
+8. Save and test the chat.
+
+Note:
+RAGFlow's Naive mode is the standard retrieve-then-generate workflow.
+Do not select Agentic mode for this demo.
+The exact menu labels may vary by RAGFlow version.
+
+STANDARD RAG WORKFLOW
+User question
+    |
+    v
+Retrieve relevant document chunks
+    |
+    v
+LLM generates an answer using retrieved context
+    |
+    v
+Answer with citations
+
+============================================================
+2. SAMPLE QUESTIONS FOR STANDARD RAG
+============================================================
+
+Question 1 - Basic retrieval
+What are embeddings and vector databases in RAG?
+Explain their purpose in simple terms.
+
+Question 2 - Architecture
+Explain the architecture and workflow of Standard RAG.
+Describe its ingestion pipeline and query-time pipeline.
+
+Question 3 - Limitations
+What are the main limitations of Standard RAG?
+Explain retrieval misses, vocabulary mismatch and context noise.
+
+============================================================
+3. SAMPLE QUESTIONS FOR AGENTIC RAG
+============================================================
+
+Question 1 - Multi-part investigation
+Compare Standard RAG and Agentic RAG based on their architecture,
+retrieval workflow, advantages and limitations.
+Explain which is more suitable for complex questions.
+
+Question 2 - Evidence analysis
+Explain how Agentic RAG handles insufficient retrieval evidence.
+Identify its key components, describe the decision loop,
+and explain when it should stop searching.
+
+Question 3 - Critical analysis
+Suppose an Agentic RAG system retrieves irrelevant passages
+for a complex question.
+Explain what actions the agent can take to improve retrieval.
+Also discuss the risks of repeated retrieval and additional model calls.
+
+============================================================
+4. COMMON QUESTION: RUN IN BOTH MODES
+============================================================
+
+Compare Standard RAG and Agentic RAG based on their retrieval
+process, handling of incomplete evidence, and computational cost.
+Which approach is more suitable for complex questions and why?
+
+Use exactly the same question in both modes for a fairer comparison.
+
+============================================================
+5. WHAT TO OBSERVE
+============================================================
+
+                         STANDARD RAG       AGENTIC RAG
+Retrieval                Fixed flow         Agent-controlled
+Planning                 No agent loop      Can plan subtasks
+Evidence checking        No autonomous      Can inspect evidence
+                         inspection loop
+Further search           No autonomous      Can decide to search
+                         re-query loop       again
+Cost                     Generally lower    Generally higher
+
+These are architectural expectations, not guaranteed performance
+results. A response alone does not prove that multiple retrieval
+iterations occurred. Check the execution log for separate retrieval
+calls if you want to claim that the agent searched more than once.
+
+============================================================
+6. SUGGESTED LIVE DEMO SEQUENCE
+============================================================
+
+1. Open Standard RAG and select Naive mode.
+2. Ask the common comparison question.
+3. Show the answer and its citations.
+4. Open your Agentic RAG application.
+5. Ask the exact same question.
+6. Show its structured answer and evidence references.
+7. Explain the difference between fixed retrieval and agent-controlled
+   planning and retrieval.
+
+============================================================
+7. IMPORTANT PRESENTATION NOTES
+============================================================
+
+- Reuse the same five-PDF knowledge base.
+- Keep the same language model wherever possible.
+- Do not claim Agentic RAG is more accurate unless you have measured it.
+- Do not claim multiple retrieval loops occurred unless the execution
+  trace shows multiple retrieval calls.
+- Your existing Agentic RAG configuration includes instructions for
+  task decomposition, evidence checking and bounded retries. This
+  demonstrates configured behaviour, but not necessarily that every
+  run performs repeated retrieval.
